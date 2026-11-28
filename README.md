@@ -93,7 +93,8 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `[` / `]` | Smaller / larger stroke |
 | `F` | Toggle fill |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / Redo |
-| `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` | Copy / Save as / Quick save |
+| `Ctrl+C` / `Ctrl+S` | Copy |
+| `Ctrl+Shift+S` | Save as |
 | `Ctrl+U` / `Ctrl+P` | Upload / Pin |
 | `Enter` or double-click | Done (run the after-capture tasks) |
 | Right-click / `Esc` | Reset the selection / Cancel |

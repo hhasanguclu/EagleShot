@@ -384,8 +384,9 @@ impl Overlay {
                         Key::Z if cmd => self.do_undo(),
                         Key::Y if cmd => self.do_redo(),
                         Key::C if cmd && self.phase == Phase::Selected => self.finish(Action::Copy),
-                        Key::S if cmd && shift && self.phase == Phase::Selected => self.finish(Action::Save),
-                        Key::S if cmd && self.phase == Phase::Selected => self.save_as(ctx),
+                        Key::S if cmd && shift && self.phase == Phase::Selected => self.save_as(ctx),
+                        // Ctrl+S: copy to the clipboard and close, like Ctrl+C
+                        Key::S if cmd && self.phase == Phase::Selected => self.finish(Action::Copy),
                         Key::U if cmd && self.phase == Phase::Selected => self.finish(Action::Upload),
                         Key::P if cmd && self.phase == Phase::Selected => self.finish(Action::Pin),
                         Key::A if cmd && self.opts.mode != Mode::ColorPicker => {
@@ -1341,9 +1342,9 @@ impl Overlay {
                     for (icon, tip, a) in [
                         ("Pin", "Pin to screen  (Ctrl+P)", "pin"),
                         ("Upload", "Upload  (Ctrl+U)", "upload"),
-                        ("Copy", "Copy to clipboard  (Ctrl+C)", "copy"),
-                        ("Save", "Quick save to screenshot folder  (Ctrl+Shift+S)", "save"),
-                        ("SaveAs", "Save as…  (Ctrl+S)", "saveas"),
+                        ("Copy", "Copy to clipboard  (Ctrl+C / Ctrl+S)", "copy"),
+                        ("Save", "Quick save to screenshot folder", "save"),
+                        ("SaveAs", "Save as…  (Ctrl+Shift+S)", "saveas"),
                     ] {
                         if icon_button(ui, icon, win98::NAVY, false, true).on_hover_text(t(tip)).clicked() {
                             action = Some(a);
