@@ -95,7 +95,8 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `[` / `]` | Cieńsza / grubsza linia |
 | `F` | Wypełnienie wł./wył. |
 | `Ctrl+Z` / `Ctrl+Y` | Cofnij / Ponów |
-| `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` | Kopiuj / Zapisz jako / Szybki zapis |
+| `Ctrl+C` / `Ctrl+S` | Kopiuj |
+| `Ctrl+Shift+S` | Zapisz jako |
 | `Ctrl+U` / `Ctrl+P` | Wyślij / Przypnij |
 | `Enter` lub dwuklik | Gotowe (uruchom zadania po przechwyceniu) |
 | Prawy przycisk / `Esc` | Resetuj zaznaczenie / Anuluj |

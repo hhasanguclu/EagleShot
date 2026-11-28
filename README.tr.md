@@ -95,7 +95,8 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `[` / `]` | İnce / kalın çizgi |
 | `F` | Dolguyu aç/kapat |
 | `Ctrl+Z` / `Ctrl+Y` | Geri al / Yinele |
-| `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` | Kopyala / Farklı kaydet / Hızlı kaydet |
+| `Ctrl+C` / `Ctrl+S` | Kopyala |
+| `Ctrl+Shift+S` | Farklı kaydet |
 | `Ctrl+U` / `Ctrl+P` | Yükle / Sabitle |
 | `Enter` veya çift tık | Bitti (yakalama sonrası görevleri çalıştır) |
 | Sağ tık / `Esc` | Seçimi sıfırla / İptal |
