@@ -45,6 +45,17 @@ pub struct Options {
     pub magnifier: bool,
     pub crosshair: bool,
     pub title: String,
+    /// Defaults for the Save As dialog.
+    pub save: SaveDefaults,
+}
+
+/// Where Save As starts: the screenshot folder, the usual file name and image format.
+#[derive(Clone, Debug, Default)]
+pub struct SaveDefaults {
+    pub folder: std::path::PathBuf,
+    pub pattern: String,
+    pub counter: i32,
+    pub ext: &'static str,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,6 +129,8 @@ pub struct Overlay {
     pub outcome: Option<Outcome>,
     frames: u32,
     last_click: Option<(f64, Pos2)>,
+    /// Save As in two steps: hide the overlay first, then open the dialog.
+    save_as_step: u8,
 }
 
 impl Overlay {
@@ -150,6 +163,7 @@ impl Overlay {
             outcome: None,
             frames: 0,
             last_click: None,
+            save_as_step: 0,
         }
     }
 
@@ -216,10 +230,28 @@ impl Overlay {
         if self.frames <= 3 {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
+        // X11: the window manager may not hand the keyboard to the overlay (or there is none):
+        // take it directly until we have it.
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if self.opts.mode != Mode::Editor
+            && self.frames >= 2
+            && self.frames <= 120
+            && self.frames % 4 == 2
+            && !ctx.input(|i| i.viewport().focused.unwrap_or(false))
+        {
+            crate::core::capture_linux::focus_window_named("EagleShot Overlay");
+            ctx.request_repaint_after(std::time::Duration::from_millis(30));
+        }
         if ctx.input(|i| i.viewport().close_requested()) {
             self.finish_text();
             self.outcome = Some(Outcome::Cancelled);
             return;
+        }
+        if self.save_as_step > 0 {
+            self.save_as_dialog(&ctx);
+            if self.outcome.is_some() {
+                return;
+            }
         }
         if self.tex.is_none() {
             let img = &self.cap.image;
@@ -352,8 +384,8 @@ impl Overlay {
                         Key::Z if cmd => self.do_undo(),
                         Key::Y if cmd => self.do_redo(),
                         Key::C if cmd && self.phase == Phase::Selected => self.finish(Action::Copy),
-                        Key::S if cmd && shift && self.phase == Phase::Selected => self.save_as(ctx),
-                        Key::S if cmd && self.phase == Phase::Selected => self.finish(Action::Save),
+                        Key::S if cmd && shift && self.phase == Phase::Selected => self.finish(Action::Save),
+                        Key::S if cmd && self.phase == Phase::Selected => self.save_as(ctx),
                         Key::U if cmd && self.phase == Phase::Selected => self.finish(Action::Upload),
                         Key::P if cmd && self.phase == Phase::Selected => self.finish(Action::Pin),
                         Key::A if cmd && self.opts.mode != Mode::ColorPicker => {
@@ -898,15 +930,66 @@ impl Overlay {
         }
     }
 
+    /// Ctrl+S: ask where to save. The overlay hides first so it doesn't cover the dialog.
     fn save_as(&mut self, _ctx: &egui::Context) {
-        let dlg = rfd::FileDialog::new()
-            .set_title(t("Save Screenshot"))
-            .set_file_name(format!("{}.png", crate::core::filename::suggested_name()))
-            .add_filter(t("PNG Image"), &["png"])
-            .add_filter(t("JPEG Image"), &["jpg", "jpeg"])
-            .add_filter(t("WebP Image"), &["webp"]);
-        if let Some(p) = dlg.save_file() {
-            self.finish(Action::SaveAs(p));
+        if self.save_as_step == 0 {
+            self.finish_text();
+            self.save_as_step = 1;
+        }
+    }
+
+    fn save_as_dialog(&mut self, ctx: &egui::Context) {
+        if self.save_as_step == 1 {
+            // this frame: hide (or drop "always on top" for the editor); next frame: the dialog
+            if self.opts.mode == Mode::Editor {
+                ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            }
+            self.save_as_step = 2;
+            ctx.request_repaint();
+            return;
+        }
+        self.save_as_step = 0;
+        let d = &self.opts.save;
+        let (w, h) = self.sel.map(|s| self.capture_rect_of(s)).map(|r| (r.w as u32, r.h as u32)).unwrap_or((self.cap.image.width(), self.cap.image.height()));
+        let name = crate::core::filename::format(&d.pattern, w, h, d.counter);
+        let ext = if d.ext.is_empty() { "png" } else { d.ext };
+        let png = (t("PNG Image"), vec!["png"]);
+        let jpg = (t("JPEG Image"), vec!["jpg", "jpeg"]);
+        let webp = (t("WebP Image"), vec!["webp"]);
+        // the default format first, so the dialog starts with it
+        let filters = match ext {
+            "jpg" => [jpg, png, webp],
+            "webp" => [webp, png, jpg],
+            _ => [png, jpg, webp],
+        };
+        let mut dlg = rfd::FileDialog::new().set_title(t("Save Screenshot")).set_file_name(format!("{name}.{ext}"));
+        if !d.folder.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(&d.folder);
+            dlg = dlg.set_directory(&d.folder);
+        }
+        for (label, exts) in &filters {
+            dlg = dlg.add_filter(label, exts);
+        }
+        match dlg.save_file() {
+            Some(mut p) => {
+                let known = p.extension().map(|e| ["png", "jpg", "jpeg", "webp"].contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false);
+                if !known {
+                    p.set_extension(ext);
+                }
+                self.finish(Action::SaveAs(p));
+            }
+            None => {
+                // cancelled: bring the overlay back
+                if self.opts.mode == Mode::Editor {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(egui::WindowLevel::Normal));
+                } else {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                }
+                // ask for the keyboard again for a few frames (like when the overlay opened)
+                self.frames = 0;
+            }
         }
     }
 
@@ -1259,8 +1342,8 @@ impl Overlay {
                         ("Pin", "Pin to screen  (Ctrl+P)", "pin"),
                         ("Upload", "Upload  (Ctrl+U)", "upload"),
                         ("Copy", "Copy to clipboard  (Ctrl+C)", "copy"),
-                        ("Save", "Quick save to screenshot folder  (Ctrl+S)", "save"),
-                        ("SaveAs", "Save as…  (Ctrl+Shift+S)", "saveas"),
+                        ("Save", "Quick save to screenshot folder  (Ctrl+Shift+S)", "save"),
+                        ("SaveAs", "Save as…  (Ctrl+S)", "saveas"),
                     ] {
                         if icon_button(ui, icon, win98::NAVY, false, true).on_hover_text(t(tip)).clicked() {
                             action = Some(a);

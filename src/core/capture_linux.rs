@@ -20,6 +20,17 @@ pub fn wayland_session() -> bool {
     std::env::var("WAYLAND_DISPLAY").map(|v| !v.is_empty()).unwrap_or(false) || std::env::var("XDG_SESSION_TYPE").map(|v| v == "wayland").unwrap_or(false)
 }
 
+/// egui points → X pixels (the X server has no per-monitor scale; winit uses one for all).
+static SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3F80_0000); // 1.0
+
+pub fn set_ui_scale(s: f32) {
+    SCALE.store(s.max(0.5).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+fn ui_scale() -> f32 {
+    f32::from_bits(SCALE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 pub fn monitors() -> Vec<Monitor> {
     let Some((conn, screen)) = x11() else { return vec![] };
     let root = conn.setup().roots[screen].root;
@@ -29,11 +40,14 @@ pub fn monitors() -> Vec<Monitor> {
         .ok()
         .and_then(|c| c.reply().ok())
         .map(|r| {
-            r.monitors.iter().map(|m| Monitor { x: m.x as i32, y: m.y as i32, w: m.width as u32, h: m.height as u32, scale: 1.0, primary: m.primary }).collect()
+            r.monitors
+                .iter()
+                .map(|m| Monitor { x: m.x as i32, y: m.y as i32, w: m.width as u32, h: m.height as u32, scale: ui_scale(), primary: m.primary })
+                .collect()
         })
         .unwrap_or_default();
     if v.is_empty() {
-        v.push(Monitor { x: 0, y: 0, w: sw, h: sh, scale: 1.0, primary: true });
+        v.push(Monitor { x: 0, y: 0, w: sw, h: sh, scale: ui_scale(), primary: true });
     }
     v.sort_by_key(|m| !m.primary);
     v
@@ -131,4 +145,58 @@ pub fn windows() -> Vec<(i32, i32, u32, u32)> {
         }
     }
     out
+}
+
+/// Give the keyboard to our top-level window with this title. Needed for windows the window
+/// manager doesn't manage (the multi-monitor overlay) or when there is no window manager.
+pub fn focus_window_named(title: &str) {
+    use x11rb::protocol::xproto::InputFocus;
+    use x11rb::CURRENT_TIME;
+    let Some((conn, screen)) = x11() else { return };
+    let root = conn.setup().roots[screen].root;
+    let Some(tree) = conn.query_tree(root).ok().and_then(|c| c.reply().ok()) else { return };
+    let own = std::process::id();
+    let wm_pid = conn.intern_atom(false, b"_NET_WM_PID").ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let utf8 = conn.intern_atom(false, b"UTF8_STRING").ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let net_name = conn.intern_atom(false, b"_NET_WM_NAME").ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let name_of = |w: u32| -> String {
+        if let (Some(n), Some(u)) = (net_name, utf8) {
+            if let Some(r) = conn.get_property(false, w, n, u, 0, 256).ok().and_then(|c| c.reply().ok()) {
+                if !r.value.is_empty() {
+                    return String::from_utf8_lossy(&r.value).into_owned();
+                }
+            }
+        }
+        conn.get_property(false, w, AtomEnum::WM_NAME, AtomEnum::STRING, 0, 256)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| String::from_utf8_lossy(&r.value).into_owned())
+            .unwrap_or_default()
+    };
+    // top-level windows, and one level down for window managers that reparent them into frames
+    let mut candidates = Vec::new();
+    for &w in tree.children.iter().rev() {
+        candidates.push(w);
+        if let Some(t) = conn.query_tree(w).ok().and_then(|c| c.reply().ok()) {
+            candidates.extend(t.children.iter().rev());
+        }
+    }
+    for w in candidates {
+        if name_of(w) != title {
+            continue;
+        }
+        if let Some(a) = wm_pid {
+            let pid =
+                conn.get_property(false, w, a, AtomEnum::CARDINAL, 0, 1).ok().and_then(|c| c.reply().ok()).and_then(|r| r.value32().and_then(|mut v| v.next()));
+            if pid.is_some_and(|p| p != own) {
+                continue;
+            }
+        }
+        let viewable = conn.get_window_attributes(w).ok().and_then(|c| c.reply().ok()).is_some_and(|a| a.map_state == MapState::VIEWABLE);
+        if viewable {
+            let _ = conn.set_input_focus(InputFocus::PARENT, w, CURRENT_TIME);
+            let _ = conn.flush();
+            return;
+        }
+    }
 }

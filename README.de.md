@@ -95,7 +95,7 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `[` / `]` | Dünnerer / dickerer Strich |
 | `F` | Füllung ein/aus |
 | `Ctrl+Z` / `Ctrl+Y` | Rückgängig / Wiederholen |
-| `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` | Kopieren / Schnell speichern / Speichern unter |
+| `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` | Kopieren / Speichern unter / Schnell speichern |
 | `Ctrl+U` / `Ctrl+P` | Hochladen / Anheften |
 | `Enter` oder Doppelklick | Fertig (Aufgaben nach der Aufnahme ausführen) |
 | Rechtsklick / `Esc` | Auswahl zurücksetzen / Abbrechen |
