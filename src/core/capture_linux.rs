@@ -146,3 +146,57 @@ pub fn windows() -> Vec<(i32, i32, u32, u32)> {
     }
     out
 }
+
+/// Give the keyboard to our top-level window with this title. Needed for windows the window
+/// manager doesn't manage (the multi-monitor overlay) or when there is no window manager.
+pub fn focus_window_named(title: &str) {
+    use x11rb::protocol::xproto::InputFocus;
+    use x11rb::CURRENT_TIME;
+    let Some((conn, screen)) = x11() else { return };
+    let root = conn.setup().roots[screen].root;
+    let Some(tree) = conn.query_tree(root).ok().and_then(|c| c.reply().ok()) else { return };
+    let own = std::process::id();
+    let wm_pid = conn.intern_atom(false, b"_NET_WM_PID").ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let utf8 = conn.intern_atom(false, b"UTF8_STRING").ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let net_name = conn.intern_atom(false, b"_NET_WM_NAME").ok().and_then(|c| c.reply().ok()).map(|r| r.atom);
+    let name_of = |w: u32| -> String {
+        if let (Some(n), Some(u)) = (net_name, utf8) {
+            if let Some(r) = conn.get_property(false, w, n, u, 0, 256).ok().and_then(|c| c.reply().ok()) {
+                if !r.value.is_empty() {
+                    return String::from_utf8_lossy(&r.value).into_owned();
+                }
+            }
+        }
+        conn.get_property(false, w, AtomEnum::WM_NAME, AtomEnum::STRING, 0, 256)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| String::from_utf8_lossy(&r.value).into_owned())
+            .unwrap_or_default()
+    };
+    // top-level windows, and one level down for window managers that reparent them into frames
+    let mut candidates = Vec::new();
+    for &w in tree.children.iter().rev() {
+        candidates.push(w);
+        if let Some(t) = conn.query_tree(w).ok().and_then(|c| c.reply().ok()) {
+            candidates.extend(t.children.iter().rev());
+        }
+    }
+    for w in candidates {
+        if name_of(w) != title {
+            continue;
+        }
+        if let Some(a) = wm_pid {
+            let pid =
+                conn.get_property(false, w, a, AtomEnum::CARDINAL, 0, 1).ok().and_then(|c| c.reply().ok()).and_then(|r| r.value32().and_then(|mut v| v.next()));
+            if pid.is_some_and(|p| p != own) {
+                continue;
+            }
+        }
+        let viewable = conn.get_window_attributes(w).ok().and_then(|c| c.reply().ok()).is_some_and(|a| a.map_state == MapState::VIEWABLE);
+        if viewable {
+            let _ = conn.set_input_focus(InputFocus::PARENT, w, CURRENT_TIME);
+            let _ = conn.flush();
+            return;
+        }
+    }
+}

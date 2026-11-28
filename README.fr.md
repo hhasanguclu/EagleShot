@@ -95,7 +95,7 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `[` / `]` | Trait plus fin / plus épais |
 | `F` | Activer/désactiver le remplissage |
 | `Ctrl+Z` / `Ctrl+Y` | Annuler / Rétablir |
-| `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` | Copier / Enregistrement rapide / Enregistrer sous |
+| `Ctrl+C` / `Ctrl+S` / `Ctrl+Shift+S` | Copier / Enregistrer sous / Enregistrement rapide |
 | `Ctrl+U` / `Ctrl+P` | Envoyer / Épingler |
 | `Entrée` ou double-clic | Terminé (lancer les tâches après capture) |
 | Clic droit / `Échap` | Réinitialiser la sélection / Annuler |

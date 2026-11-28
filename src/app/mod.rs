@@ -119,6 +119,10 @@ pub struct App {
     hidden_by_flow: bool,
 }
 
+fn save_defaults(s: &Settings) -> overlay::SaveDefaults {
+    overlay::SaveDefaults { folder: s.save_folder_path(), pattern: s.file_name_pattern.clone(), counter: s.file_counter, ext: s.image_format.ext() }
+}
+
 pub struct StartOptions {
     pub show_main: bool,
     pub splash: bool,
@@ -323,6 +327,7 @@ impl App {
             magnifier: s.show_magnifier,
             crosshair: s.show_crosshair,
             title: "EagleShot Overlay".into(),
+            save: save_defaults(s),
         };
         let purpose = flow.purpose.clone();
         let ov = match &purpose {
@@ -804,6 +809,7 @@ impl App {
             magnifier: false,
             crosshair: false,
             title: "EagleShot Editor".into(),
+            save: save_defaults(&self.settings),
         };
         self.editors.push((Box::new(Overlay::new(cap, o, self.tools.clone())), kind.to_string()));
     }
