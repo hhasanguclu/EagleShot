@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body>
+<!-- page:start -->
+<title>Drone Dinleyici</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: an acoustic monitoring console. Verdict panel first, then the
+   spectrogram "scope", then the cue readouts that explain the verdict. */
+:root {
+  --bg: #eceff2;
+  --surface: #ffffff;
+  --sunk: #e2e7eb;
+  --ink: #14202b;
+  --muted: #586877;
+  --line: #cfd7de;
+  --accent: #b86a00;
+  --accent-ink: #ffffff;
+  --alert: #c3261c;
+  --maybe: #a35f00;
+  --clear: #1c7466;
+  --scope-bg: #0b1218;
+  --scope-ink: #a9b8c4;
+  --font-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f151b; --surface: #17212a; --sunk: #111a21; --ink: #e3e9ee; --muted: #8d9caa;
+    --line: #2a3742; --accent: #f0a531; --accent-ink: #1a1204; --alert: #ff6b5e; --maybe: #f0a531;
+    --clear: #4cc2ad; --scope-bg: #070c10; --scope-ink: #8d9caa; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f151b; --surface: #17212a; --sunk: #111a21; --ink: #e3e9ee; --muted: #8d9caa;
+  --line: #2a3742; --accent: #f0a531; --accent-ink: #1a1204; --alert: #ff6b5e; --maybe: #f0a531;
+  --clear: #4cc2ad; --scope-bg: #070c10; --scope-ink: #8d9caa; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body);
+  font-size: 15px; line-height: 1.5; margin: 0;
+}
+.wrap {
+  max-width: 1080px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+  display: grid; gap: 20px;
+}
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }
+h1 {
+  font-family: var(--font-display); font-weight: 800; font-size: 1.9rem; letter-spacing: -0.01em;
+  margin: 0; text-wrap: balance;
+}
+h1 span { color: var(--accent); }
+.tagline { color: var(--muted); margin: 0; font-size: 0.95rem; }
+h2 {
+  font-family: var(--font-display); font-weight: 700; font-size: 0.8rem; text-transform: uppercase;
+  letter-spacing: 0.09em; color: var(--muted); margin: 0;
+}
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
+.row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; }
+@media (max-width: 760px) { .row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Verdict */
+.verdict { display: grid; gap: 14px; position: relative; overflow: hidden; }
+.verdict::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 6px; background: var(--state, var(--line));
+  transition: background 0.3s;
+}
+.verdict[data-state="drone"] { --state: var(--alert); }
+.verdict[data-state="maybe"] { --state: var(--maybe); }
+.verdict[data-state="clear"] { --state: var(--clear); }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; justify-self: start;
+  font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted);
+}
+.chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--state, var(--muted)); display: block; }
+.chip.live i { animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: 0.25; } }
+.big {
+  font-family: var(--font-display); font-weight: 800; font-size: clamp(2rem, 6vw, 3.1rem); line-height: 1;
+  letter-spacing: -0.015em; color: var(--state, var(--ink)); margin: 0;
+}
+.sub { margin: 0; color: var(--muted); max-width: 60ch; }
+.meter { position: relative; height: 12px; border-radius: 6px; background: var(--sunk); overflow: hidden; }
+.meter b { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--state, var(--muted)); transition: width 0.25s; }
+.meter .tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--surface); }
+.readouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+@media (max-width: 520px) { .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.readouts div { display: grid; gap: 2px; }
+.readouts dt { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.readouts dd { margin: 0; font-family: var(--font-mono); font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.readouts dd small { font-size: 0.75rem; color: var(--muted); }
+
+/* Sources */
+.sources { display: grid; gap: 14px; align-content: start; }
+.btn {
+  font: 600 0.95rem var(--font-body); display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 11px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  cursor: pointer; min-height: 44px; text-align: center;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:focus-visible, .drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary.on { background: var(--alert); border-color: var(--alert); color: #fff; }
+.btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+.btn svg { width: 18px; height: 18px; flex: none; }
+.drop {
+  border: 1.5px dashed var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 6px; justify-items: center;
+  text-align: center; color: var(--muted); cursor: pointer; background: var(--sunk);
+}
+.drop.over { border-color: var(--accent); color: var(--ink); }
+.drop strong { color: var(--ink); font-weight: 600; }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn-row .btn { flex: 1 1 160px; }
+.note { font-size: 0.85rem; color: var(--muted); margin: 0; }
+.error { color: var(--alert); font-size: 0.9rem; margin: 0; }
+
+/* Scope */
+.scope { display: grid; gap: 10px; }
+.scope-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.scope-frame { position: relative; background: var(--scope-bg); border-radius: 8px; overflow: hidden; }
+.scope-frame canvas { display: block; width: 100%; }
+#spec { height: 230px; }
+#probc { height: 70px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.axis {
+  position: absolute; left: 6px; font: 500 10px var(--font-mono); color: var(--scope-ink); pointer-events: none;
+  background: rgba(7, 12, 16, 0.55); padding: 0 4px; border-radius: 3px;
+}
+.playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffd27a; pointer-events: none; }
+.scope-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.time { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.8rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 3px; display: inline-block; border-radius: 2px; }
+.progress { height: 3px; background: var(--sunk); border-radius: 2px; overflow: hidden; }
+.progress b { display: block; height: 100%; width: 0; background: var(--accent); }
+
+/* Cues */
+.cues { display: grid; gap: 12px; }
+.cue-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; margin: 0; padding: 0; list-style: none; }
+@media (max-width: 640px) { .cue-list { grid-template-columns: minmax(0, 1fr); } }
+.cue { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+.cue .name { font-weight: 600; font-size: 0.92rem; }
+.cue .val { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cue .bar { grid-column: 1 / -1; height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; }
+.cue .bar b { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.25s; }
+.cue p { grid-column: 1 / -1; margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+.train { display: grid; gap: 12px; align-content: start; }
+.counts { font-family: var(--font-mono); font-size: 0.85rem; color: var(--muted); }
+.how { display: grid; gap: 10px; }
+.how p, .how li { max-width: 68ch; color: var(--muted); font-size: 0.9rem; margin: 0; }
+.how ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Drone <span>Dinleyici</span></h1>
+    <p class="tagline">Sesten çok rotorlu İHA tespiti. Ses cihazından çıkmaz, analiz tarayıcıda yapılır.</p>
+  </header>
+
+  <div class="row">
+    <section class="panel verdict" id="verdict" data-state="idle" aria-live="polite">
+      <span class="chip" id="chip"><i></i><span id="chipText">Hazırlanıyor</span></span>
+      <p class="big" id="big">Bekleniyor</p>
+      <p class="sub" id="sub">Mikrofonu başlat ya da bir ses dosyası yükle.</p>
+      <div class="meter" aria-hidden="true"><b id="meterBar"></b><span class="tick" style="left:40%"></span><span class="tick" style="left:65%"></span></div>
+      <dl class="readouts">
+        <div><dt>Drone olasılığı</dt><dd id="rProb">–</dd></div>
+        <div><dt>Kanat geçiş frek.</dt><dd id="rF0">–</dd></div>
+        <div><dt>Harmonik</dt><dd id="rHits">–</dd></div>
+        <div><dt>Seviye</dt><dd id="rDb">–</dd></div>
+      </dl>
+    </section>
+
+    <section class="panel sources">
+      <h2>Ses kaynağı</h2>
+      <button class="btn primary" id="micBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <span id="micLabel">Mikrofonu dinle</span>
+      </button>
+      <label class="drop" id="drop">
+        <input type="file" id="fileInput" accept="audio/*,video/*,.wav,.mp3,.ogg,.m4a,.flac,.webm,.aac">
+        <strong>Ses dosyası seç</strong>
+        <span>ya da buraya sürükle · WAV, MP3, OGG, M4A, FLAC</span>
+      </label>
+      <div class="btn-row">
+        <button class="btn" id="demoBtn" type="button">Örnek sesi yükle</button>
+      </div>
+      <div class="progress" id="progress" hidden><b id="progressBar"></b></div>
+      <p class="error" id="error" hidden></p>
+      <p class="note">Mikrofonda gürültü bastırma kapatılır; drone uğultusu korunur. En iyi sonuç için telefonu ya da mikrofonu sesin geldiği yöne tut.</p>
+    </section>
+  </div>
+
+  <section class="panel scope">
+    <div class="scope-head">
+      <h2 id="scopeTitle">Spektrogram</h2>
+      <div class="legend">
+        <span><i style="background:#ffd27a"></i>Drone olasılığı</span>
+        <span><i style="background:#ff6b5e"></i>Drone eşiği (%65)</span>
+        <span><i style="background:#6fd3c1"></i>Tespit edilen temel frekans</span>
+      </div>
+    </div>
+    <div class="scope-frame" id="scopeFrame">
+      <canvas id="spec" aria-label="Spektrogram"></canvas>
+      <canvas id="probc" aria-label="Zamana göre drone olasılığı"></canvas>
+      <div id="axes"></div>
+      <div class="playhead" id="playhead" hidden></div>
+    </div>
+    <div class="scope-foot">
+      <button class="btn" id="playBtn" type="button" hidden>Oynat</button>
+      <span class="time" id="timeLabel"></span>
+      <span class="note" id="fileSummary"></span>
+    </div>
+  </section>
+
+  <div class="row">
+    <section class="panel cues">
+      <h2>Kararın dayandığı ipuçları</h2>
+      <ul class="cue-list" id="cueList"></ul>
+    </section>
+
+    <section class="panel train">
+      <h2>Kendi seslerinle eğit</h2>
+      <p class="note">Ortamındaki sesleri öğret. Son analiz edilen dosyayı (ya da mikrofonun son 6 saniyesini) etiketle; birkaç drone ve birkaç drone olmayan örnekten sonra karar bu örneklere de bakar. Örnekler yalnızca bu tarayıcıda saklanır.</p>
+      <div class="btn-row">
+        <button class="btn" id="teachYes" type="button">Bu ses drone</button>
+        <button class="btn" id="teachNo" type="button">Bu ses drone değil</button>
+      </div>
+      <div class="counts" id="counts">0 drone · 0 diğer örnek</div>
+      <button class="btn" id="teachReset" type="button">Örnekleri sil</button>
+    </section>
+  </div>
+
+  <section class="panel how">
+    <h2>Nasıl çalışıyor</h2>
+    <p>Quadcopter gibi çok rotorlu drone'ların pervaneleri, kanat geçiş frekansında (genelde 90–650 Hz) bir ton ve onun düzenli aralıklı çok sayıda harmoniğini üretir. Rotorlar birbirinden biraz farklı devirde döndüğü için üst harmonikler ince çizgi yerine kalın bantlar halinde görünür. Ses kesintisiz ve genliği düzgündür.</p>
+    <ul>
+      <li>Ses ~170 ms'lik çerçevelere bölünür, FFT ile spektrum çıkarılır ve yerel medyana göre beyazlatılır.</li>
+      <li>Her çerçevede harmonik tarak araması yapılır; son 2 saniyedeki çerçevelerden sekiz ipucu hesaplanır ve tek bir olasılığa birleştirilir.</li>
+      <li>Kendi örneklerini eklediğinde bu ipuçları üzerinden en yakın komşu oylaması da karara katılır.</li>
+    </ul>
+    <p>Sınırlar: Bu bir sinyal işleme sezgisidir, sertifikalı bir güvenlik sistemi değildir. Uzak ya da rüzgârla maskelenmiş drone'lar kaçabilir; sürekli tonlu makineler, org gibi uzun tutulan müzik notaları veya bazı fanlar "olası" sonucu verebilir. Mikrofon için sayfa HTTPS ya da localhost üzerinden açılmalıdır.</p>
+  </section>
+</div>
+
+<script src="detector.js"></script>
+<script src="app.js"></script>
+<!-- page:end -->
+</body>
+</html>
