@@ -96,7 +96,7 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `F` | Wypełnienie wł./wył. |
 | `Ctrl+Z` / `Ctrl+Y` | Cofnij / Ponów |
 | `Ctrl+C` / `Ctrl+S` | Kopiuj |
-| `Ctrl+Shift+S` | Zapisz jako |
+| `Ctrl+Shift+S` | Szybki zapis |
 | `Ctrl+U` / `Ctrl+P` | Wyślij / Przypnij |
 | `Enter` lub dwuklik | Gotowe (uruchom zadania po przechwyceniu) |
 | Prawy przycisk / `Esc` | Resetuj zaznaczenie / Anuluj |

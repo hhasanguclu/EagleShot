@@ -137,6 +137,7 @@ impl Pin {
                 }
             }
             resp.context_menu(|ui| {
+                super::win98::menu_style(ui);
                 if ui.button(t("Copy")).clicked() {
                     self.copy_requested = true;
                     ui.close();

@@ -17,4 +17,5 @@ pub mod scrolling;
 pub mod settings;
 pub mod shapes;
 pub mod tools;
+pub mod update;
 pub mod upload;

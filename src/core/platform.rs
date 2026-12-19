@@ -34,7 +34,12 @@ pub fn exe_path() -> PathBuf {
     if let Some(a) = std::env::var_os("APPIMAGE") {
         return PathBuf::from(a);
     }
-    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("eagleshot"))
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("eagleshot"));
+    // After an update replaced the binary, Linux reports the old file as "… (deleted)".
+    match exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
+        Some(p) if cfg!(target_os = "linux") => PathBuf::from(p),
+        _ => exe,
+    }
 }
 
 // ───────────── Start with the system ─────────────

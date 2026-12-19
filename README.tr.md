@@ -96,7 +96,7 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `F` | Dolguyu aç/kapat |
 | `Ctrl+Z` / `Ctrl+Y` | Geri al / Yinele |
 | `Ctrl+C` / `Ctrl+S` | Kopyala |
-| `Ctrl+Shift+S` | Farklı kaydet |
+| `Ctrl+Shift+S` | Hızlı kaydet |
 | `Ctrl+U` / `Ctrl+P` | Yükle / Sabitle |
 | `Enter` veya çift tık | Bitti (yakalama sonrası görevleri çalıştır) |
 | Sağ tık / `Esc` | Seçimi sıfırla / İptal |

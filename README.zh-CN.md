@@ -96,7 +96,7 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `F` | 切换填充 |
 | `Ctrl+Z` / `Ctrl+Y` | 撤销 / 重做 |
 | `Ctrl+C` / `Ctrl+S` | 复制 |
-| `Ctrl+Shift+S` | 另存为 |
+| `Ctrl+Shift+S` | 快速保存 |
 | `Ctrl+U` / `Ctrl+P` | 上传 / 钉住 |
 | `Enter` 或双击 | 完成（执行截图后任务） |
 | 右键 / `Esc` | 重置选区 / 取消 |
