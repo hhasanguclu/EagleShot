@@ -1,6 +1,6 @@
 ﻿#define MyAppName "EagleShot"
 #ifndef MyAppVersion
-  #define MyAppVersion "4.0.4"
+  #define MyAppVersion "4.1.0"
 #endif
 #define MyAppPublisher "Hasan Guclu"
 #define MyAppURL "https://github.com/hhasanguclu/EagleShot"

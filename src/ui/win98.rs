@@ -19,6 +19,8 @@ pub const TOOLTIP: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xE1);
 pub const HOVER: Color32 = Color32::from_rgb(0xD8, 0xD8, 0xD8);
 /// White field under the mouse pointer.
 pub const HOVER_FIELD: Color32 = Color32::from_rgb(0xE8, 0xEE, 0xFF);
+/// Row under the mouse pointer (check boxes).
+pub const HOT_ROW: Color32 = Color32::from_rgb(0xCC, 0xD6, 0xF2);
 
 pub const FONT_SIZE: f32 = 12.0;
 
@@ -106,6 +108,8 @@ pub fn field_highlight(p: &egui::Painter, r: Rect) {
 
 /// Classic menu look for egui menus: navy row with white text under the pointer.
 pub fn menu_style(ui: &mut Ui) {
+    // the global text colour override would keep hovered rows black on navy
+    ui.visuals_mut().override_text_color = None;
     let w = &mut ui.visuals_mut().widgets;
     w.hovered.weak_bg_fill = NAVY;
     w.hovered.bg_fill = NAVY;
@@ -226,7 +230,8 @@ pub fn button_ex(ui: &mut Ui, text: &str, min_width: f32, default: bool, enabled
         if down {
             pressed(p, r)
         } else if enabled && resp.hovered() {
-            raised_fill(p, r, HOVER)
+            raised_fill(p, r, HOVER);
+            p.rect_stroke(r.shrink(2.0), 0.0, Stroke::new(1.0, NAVY), StrokeKind::Inside);
         } else {
             raised(p, r)
         }
@@ -257,7 +262,7 @@ pub fn small_button(ui: &mut Ui, text: &str) -> Response {
 
 /// Classic check box: white sunken square with a black tick.
 pub fn checkbox(ui: &mut Ui, value: &mut bool, text: &str) -> Response {
-    let galley = ui.painter().layout(text.to_owned(), font(), TEXT, ui.available_width() - 20.0);
+    let galley = ui.painter().layout(text.to_owned(), font(), Color32::PLACEHOLDER, ui.available_width() - 20.0);
     let h = galley.size().y.max(13.0) + 4.0;
     let (rect, mut resp) = ui.allocate_exact_size(vec2(18.0 + galley.size().x + 2.0, h), Sense::click());
     if resp.clicked() {
@@ -267,6 +272,9 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, text: &str) -> Response {
     let p = ui.painter();
     let b = Rect::from_min_size(pos2(rect.left(), rect.top() + 2.0), vec2(13.0, 13.0));
     let hovered = resp.hovered();
+    if hovered && !text.is_empty() {
+        p.rect_filled(rect.expand2(vec2(3.0, 0.0)), 0.0, HOT_ROW);
+    }
     sunken(
         p,
         b,
@@ -340,7 +348,7 @@ pub fn tabs(ui: &mut Ui, labels: &[String], selected: &mut usize) -> Rect {
     let mut clicked = None;
     let mut rects = Vec::new();
     for (i, l) in labels.iter().enumerate() {
-        let g = ui.painter().layout_no_wrap(l.clone(), font(), TEXT);
+        let g = ui.painter().layout_no_wrap(l.clone(), font(), Color32::PLACEHOLDER);
         let w = g.size().x + 16.0;
         let r = Rect::from_min_size(pos2(x, start.y + 2.0), vec2(w, h));
         let resp = ui.interact(r, ui.scope_id().with(("tab", i)), Sense::click());
