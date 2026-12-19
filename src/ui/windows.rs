@@ -8,7 +8,7 @@ use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke, TextureHand
 use image::RgbaImage;
 
 use super::{icons, win98};
-use crate::core::{clipboard, codes, effects, record, settings::Settings};
+use crate::core::{clipboard, codes, effects, record, settings::Settings, update};
 use crate::i18n::{f, t};
 
 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -308,6 +308,142 @@ impl About {
 impl Default for About {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+// ───────────────────────── Update ─────────────────────────
+
+/// What the user chose in the update window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum UpdateChoice {
+    Later,
+    Skip,
+    /// Quit so the installer can replace EagleShot.
+    Quit,
+    /// Start the new binary and quit.
+    Restart,
+}
+
+pub struct UpdateDialog {
+    id: egui::ViewportId,
+    pub release: update::Release,
+    notes: String,
+    method: update::Method,
+    progress: update::Shared,
+}
+
+impl UpdateDialog {
+    pub fn new(release: update::Release) -> Self {
+        let notes = update::short_notes(&release.notes);
+        let method = update::method(&release);
+        Self { id: next_id("update"), release, notes, method, progress: Default::default() }
+    }
+
+    pub fn show(&mut self, ctx: &egui::Context) -> Option<UpdateChoice> {
+        let mut choice = None;
+        let title = t("EagleShot Update");
+        let size = vec2(460.0, 330.0);
+        let b = builder(&title, size, size, false).with_always_on_top();
+        let progress = self.progress.lock().map(|g| g.clone()).unwrap_or_default();
+        let busy = matches!(progress, update::Progress::Downloading(..) | update::Progress::Installing);
+        match progress {
+            update::Progress::Quit => return Some(UpdateChoice::Quit),
+            update::Progress::Restart => return Some(UpdateChoice::Restart),
+            update::Progress::OpenedPage => return Some(UpdateChoice::Later),
+            _ => {}
+        }
+        ctx.show_viewport_immediate(self.id, b, |ui, _| {
+            let ctx = ui.ctx().clone();
+            let close = chrome(ui, &title, false, |ui| {
+                ui.horizontal_top(|ui| {
+                    let tex = logo16(&ctx);
+                    ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(40.0, 40.0)));
+                    ui.add_space(6.0);
+                    ui.vertical(|ui| {
+                        win98::label_bold(ui, t("A new version of EagleShot is available."));
+                        win98::label(ui, f("EagleShot {0} is available. You have {1}.", &[&self.release.version, &update::current()]));
+                    });
+                });
+                ui.add_space(6.0);
+                win98::label(ui, t("What's new"));
+                let w = ui.available_width();
+                win98::sunken_box(ui, vec2(w, 150.0), Color32::WHITE, |ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        egui::Frame::NONE.inner_margin(egui::Margin::same(4)).show(ui, |ui| {
+                            ui.set_width(w - 30.0);
+                            win98::label(ui, &self.notes);
+                            if ui.link(t("Release page")).clicked() {
+                                crate::core::platform::open(&self.release.page);
+                            }
+                        });
+                    });
+                });
+                ui.add_space(6.0);
+                // status line
+                match &progress {
+                    update::Progress::Downloading(done, total) => {
+                        let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_048_576.0);
+                        let text = if *total > 0 { format!("{} / {}", mb(*done), mb(*total)) } else { mb(*done) };
+                        win98::label(ui, f("Downloading… {0}", &[&text]));
+                        let frac = if *total > 0 { *done as f32 / *total as f32 } else { 0.0 };
+                        progress_bar(ui, frac);
+                    }
+                    update::Progress::Installing => {
+                        win98::label(ui, t("Installing… EagleShot starts again by itself."));
+                        progress_bar(ui, 1.0);
+                    }
+                    update::Progress::Failed(e) => {
+                        ui.label(egui::RichText::new(f("Update failed: {0}", &[e])).color(Color32::from_rgb(0x80, 0, 0)));
+                    }
+                    _ => {
+                        if self.method == update::Method::Page {
+                            win98::label_dim(ui, t("This copy can't update itself. The download page opens in your browser."));
+                        }
+                    }
+                }
+                ui.add_space(4.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let failed = matches!(progress, update::Progress::Failed(_));
+                    let main = if self.method == update::Method::Page || failed { t("Open download page") } else { t("Update now") };
+                    if win98::button_ex(ui, &main, 110.0, true, !busy).clicked() {
+                        if failed {
+                            crate::core::platform::open(&self.release.page);
+                            choice = Some(UpdateChoice::Later);
+                        } else {
+                            let c = ctx.clone();
+                            update::install(self.release.clone(), self.progress.clone(), move || c.request_repaint());
+                        }
+                    }
+                    if win98::button_ex(ui, &t("Later"), 75.0, false, !busy).clicked() {
+                        choice = Some(UpdateChoice::Later);
+                    }
+                    if win98::button_ex(ui, &t("Skip this version"), 75.0, false, !busy).clicked() {
+                        choice = Some(UpdateChoice::Skip);
+                    }
+                });
+            });
+            if close && !busy {
+                choice = Some(UpdateChoice::Later);
+            }
+            if busy {
+                ctx.request_repaint_after(Duration::from_millis(200));
+            }
+        });
+        choice
+    }
+}
+
+/// Classic progress bar made of navy blocks.
+fn progress_bar(ui: &mut Ui, frac: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+    let p = ui.painter();
+    win98::sunken(p, r, win98::FACE);
+    let inner = r.shrink(3.0);
+    let block = 8.0;
+    let n = ((inner.width() * frac.clamp(0.0, 1.0)) / (block + 2.0)).floor() as i32;
+    for i in 0..n {
+        let x = inner.left() + i as f32 * (block + 2.0);
+        p.rect_filled(Rect::from_min_size(pos2(x, inner.top()), vec2(block, inner.height())), 0.0, win98::NAVY);
     }
 }
 

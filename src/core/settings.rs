@@ -333,6 +333,10 @@ pub struct Settings {
     pub hotkeys: BTreeMap<HotkeyAction, String>,
     pub max_history_items: i32,
     pub take_over_print_screen: bool,
+    /// Look for a new release on start and once a day.
+    pub check_for_updates: bool,
+    /// A release the user chose to skip ("4.1.0").
+    pub skipped_update: String,
 }
 
 pub const DEFAULT_PATTERN: &str = "EagleShot_%y-%mo-%d_%h-%mi-%s";
@@ -368,6 +372,8 @@ impl Default for Settings {
             hotkeys: default_hotkeys(),
             max_history_items: 300,
             take_over_print_screen: true,
+            check_for_updates: true,
+            skipped_update: String::new(),
         }
     }
 }

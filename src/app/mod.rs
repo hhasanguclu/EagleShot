@@ -30,12 +30,18 @@ pub enum Cmd {
     CloseToast(u64),
     Pin(RgbaImage),
     Editor(RgbaImage, String),
-    TextResult { title: String, subtitle: String, text: String },
+    TextResult {
+        title: String,
+        subtitle: String,
+        text: String,
+    },
     HistoryChanged,
     Grabbed(Result<ScreenCapture, String>),
     RecordStarted(Result<record::Recorder, String>),
     RecordFinished(Result<PathBuf, String>, bool),
     Tray(String),
+    /// Result of an update check; `true` when the user asked for it.
+    UpdateChecked(Result<Option<crate::core::update::Release>, String>, bool),
 }
 
 #[derive(Clone)]
@@ -117,6 +123,11 @@ pub struct App {
     startup_command: Option<Vec<String>>,
     pub(crate) running_language: String,
     hidden_by_flow: bool,
+    update: Option<windows::UpdateDialog>,
+    /// A release found while a capture was running; shown afterwards.
+    update_pending: Option<crate::core::update::Release>,
+    update_next: Instant,
+    pub(crate) update_checking: bool,
 }
 
 fn save_defaults(s: &Settings) -> overlay::SaveDefaults {
@@ -172,6 +183,10 @@ impl App {
             started: false,
             startup_command: opts.command,
             hidden_by_flow: false,
+            update: None,
+            update_pending: None,
+            update_next: Instant::now() + Duration::from_secs(8),
+            update_checking: false,
         };
         app.apply_settings();
         app
@@ -220,6 +235,41 @@ impl App {
     pub(crate) fn hide_main(&mut self, ctx: &egui::Context) {
         self.main_visible = false;
         ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Visible(false));
+    }
+
+    /// Look for a new release in the background.
+    pub(crate) fn check_updates(&mut self, manual: bool) {
+        if self.update_checking {
+            return;
+        }
+        self.update_checking = true;
+        let bus = self.bus.clone();
+        std::thread::spawn(move || bus.send(Cmd::UpdateChecked(crate::core::update::check(), manual)));
+    }
+
+    fn on_update_checked(&mut self, r: Result<Option<crate::core::update::Release>, String>, manual: bool) {
+        self.update_checking = false;
+        match r {
+            Ok(Some(rel)) => {
+                if !manual && rel.version == self.settings.skipped_update {
+                    return;
+                }
+                if self.update.as_ref().is_none_or(|u| u.release.version != rel.version) {
+                    self.update_pending = Some(rel);
+                }
+            }
+            Ok(None) => {
+                if manual {
+                    self.toast(Toast::new("You have the latest version", format!("EagleShot {}", crate::core::update::current())));
+                }
+            }
+            Err(e) => {
+                eprintln!("update check failed: {e}");
+                if manual {
+                    self.toast(Toast::new("Could not check for updates", e).error());
+                }
+            }
+        }
     }
 
     pub(crate) fn quit(&mut self, ctx: &egui::Context) {
@@ -849,8 +899,16 @@ impl App {
                 self.run_args(ctx, &cmd);
             }
         }
+        if self.settings.check_for_updates && Instant::now() >= self.update_next {
+            self.update_next = Instant::now() + Duration::from_secs(24 * 3600);
+            self.check_updates(false);
+        }
+        if self.update_pending.is_some() && !self.busy() && !self.recording() && self.record.is_none() {
+            self.update = self.update_pending.take().map(windows::UpdateDialog::new);
+        }
         while let Ok(c) = self.rx.try_recv() {
             match c {
+                Cmd::UpdateChecked(r, manual) => self.on_update_checked(r, manual),
                 Cmd::Action(a) => self.run_action(ctx, a),
                 Cmd::Args(a) => self.run_args(ctx, &a),
                 Cmd::Toast(t) => self.toast(t),
@@ -949,6 +1007,7 @@ impl App {
             || self.record.is_some()
             || self.splash.is_some()
             || self.about.is_some()
+            || self.update.is_some()
     }
 
     fn child_windows(&mut self, ctx: &egui::Context) {
@@ -1073,6 +1132,25 @@ impl App {
         if let Some(a) = self.about.as_mut() {
             if !a.show(ctx) {
                 self.about = None;
+            }
+        }
+        let choice = self.update.as_mut().and_then(|u| u.show(ctx));
+        if let Some(c) = choice {
+            let version = self.update.take().map(|u| u.release.version).unwrap_or_default();
+            match c {
+                windows::UpdateChoice::Later => {}
+                windows::UpdateChoice::Skip => {
+                    self.settings.skipped_update = version;
+                    self.settings.save();
+                }
+                windows::UpdateChoice::Quit => self.quit(ctx),
+                windows::UpdateChoice::Restart => {
+                    if let Err(e) = platform::restart() {
+                        self.toast(Toast::new("Update failed", e).error());
+                    } else {
+                        self.quit(ctx);
+                    }
+                }
             }
         }
     }

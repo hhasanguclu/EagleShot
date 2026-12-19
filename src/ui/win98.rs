@@ -15,6 +15,12 @@ pub const TITLE_INACTIVE: Color32 = Color32::from_rgb(0x80, 0x80, 0x80);
 pub const TITLE_INACTIVE_END: Color32 = Color32::from_rgb(0xB5, 0xB5, 0xB5);
 pub const WINDOW: Color32 = Color32::WHITE;
 pub const TOOLTIP: Color32 = Color32::from_rgb(0xFF, 0xFF, 0xE1);
+/// Button face under the mouse pointer.
+pub const HOVER: Color32 = Color32::from_rgb(0xD8, 0xD8, 0xD8);
+/// White field under the mouse pointer.
+pub const HOVER_FIELD: Color32 = Color32::from_rgb(0xE8, 0xEE, 0xFF);
+/// Row under the mouse pointer (check boxes).
+pub const HOT_ROW: Color32 = Color32::from_rgb(0xCC, 0xD6, 0xF2);
 
 pub const FONT_SIZE: f32 = 12.0;
 
@@ -85,9 +91,34 @@ pub fn apply_style(ctx: &egui::Context) {
 
 /// Raised 2px bevel (buttons, windows).
 pub fn raised(p: &egui::Painter, r: Rect) {
-    p.rect_filled(r, 0.0, FACE);
+    raised_fill(p, r, FACE);
+}
+
+/// Raised bevel with another face colour (the hovered look).
+pub fn raised_fill(p: &egui::Painter, r: Rect, fill: Color32) {
+    p.rect_filled(r, 0.0, fill);
     edge(p, r, HIGHLIGHT, DARK);
     edge(p, r.shrink(1.0), LIGHT, SHADOW);
+}
+
+/// Navy ring inside a sunken field: shows the field under the pointer or with keyboard focus.
+pub fn field_highlight(p: &egui::Painter, r: Rect) {
+    p.rect_stroke(r.shrink(1.0), 0.0, Stroke::new(1.0, NAVY), StrokeKind::Inside);
+}
+
+/// Classic menu look for egui menus: navy row with white text under the pointer.
+pub fn menu_style(ui: &mut Ui) {
+    // the global text colour override would keep hovered rows black on navy
+    ui.visuals_mut().override_text_color = None;
+    let w = &mut ui.visuals_mut().widgets;
+    w.hovered.weak_bg_fill = NAVY;
+    w.hovered.bg_fill = NAVY;
+    w.hovered.bg_stroke = Stroke::NONE;
+    w.hovered.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    w.active.weak_bg_fill = NAVY;
+    w.active.bg_fill = NAVY;
+    w.active.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    w.inactive.bg_stroke = Stroke::NONE;
 }
 
 /// Raised bevel used for outer window frames (light outer edge).
@@ -198,6 +229,9 @@ pub fn button_ex(ui: &mut Ui, text: &str, min_width: f32, default: bool, enabled
         }
         if down {
             pressed(p, r)
+        } else if enabled && resp.hovered() {
+            raised_fill(p, r, HOVER);
+            p.rect_stroke(r.shrink(2.0), 0.0, Stroke::new(1.0, NAVY), StrokeKind::Inside);
         } else {
             raised(p, r)
         }
@@ -228,7 +262,7 @@ pub fn small_button(ui: &mut Ui, text: &str) -> Response {
 
 /// Classic check box: white sunken square with a black tick.
 pub fn checkbox(ui: &mut Ui, value: &mut bool, text: &str) -> Response {
-    let galley = ui.painter().layout(text.to_owned(), font(), TEXT, ui.available_width() - 20.0);
+    let galley = ui.painter().layout(text.to_owned(), font(), Color32::PLACEHOLDER, ui.available_width() - 20.0);
     let h = galley.size().y.max(13.0) + 4.0;
     let (rect, mut resp) = ui.allocate_exact_size(vec2(18.0 + galley.size().x + 2.0, h), Sense::click());
     if resp.clicked() {
@@ -237,11 +271,33 @@ pub fn checkbox(ui: &mut Ui, value: &mut bool, text: &str) -> Response {
     }
     let p = ui.painter();
     let b = Rect::from_min_size(pos2(rect.left(), rect.top() + 2.0), vec2(13.0, 13.0));
-    sunken(p, b, if resp.is_pointer_button_down_on() { FACE } else { WINDOW });
+    let hovered = resp.hovered();
+    if hovered && !text.is_empty() {
+        p.rect_filled(rect.expand2(vec2(3.0, 0.0)), 0.0, HOT_ROW);
+    }
+    sunken(
+        p,
+        b,
+        if resp.is_pointer_button_down_on() {
+            FACE
+        } else if hovered {
+            HOVER_FIELD
+        } else {
+            WINDOW
+        },
+    );
+    if hovered {
+        field_highlight(p, b);
+    }
     if *value {
         tick(p, b.center());
     }
-    p.galley(pos2(b.right() + 5.0, rect.top() + 2.0), galley, TEXT);
+    let text_pos = pos2(b.right() + 5.0, rect.top() + 2.0);
+    let text_rect = Rect::from_min_size(text_pos, galley.size()).expand2(vec2(2.0, 1.0));
+    p.galley(text_pos, galley, if hovered { NAVY } else { TEXT });
+    if resp.has_focus() {
+        focus_rect(p, text_rect);
+    }
     resp
 }
 
@@ -292,38 +348,36 @@ pub fn tabs(ui: &mut Ui, labels: &[String], selected: &mut usize) -> Rect {
     let mut clicked = None;
     let mut rects = Vec::new();
     for (i, l) in labels.iter().enumerate() {
-        let g = ui.painter().layout_no_wrap(l.clone(), font(), TEXT);
+        let g = ui.painter().layout_no_wrap(l.clone(), font(), Color32::PLACEHOLDER);
         let w = g.size().x + 16.0;
         let r = Rect::from_min_size(pos2(x, start.y + 2.0), vec2(w, h));
         let resp = ui.interact(r, ui.scope_id().with(("tab", i)), Sense::click());
         if resp.clicked() {
             clicked = Some(i);
         }
-        rects.push((r, g));
+        rects.push((r, g, resp.hovered()));
         x += w;
     }
     if let Some(i) = clicked {
         *selected = i;
     }
     let p = ui.painter();
-    for (i, (r, g)) in rects.into_iter().enumerate() {
+    for (i, (r, g, hovered)) in rects.into_iter().enumerate() {
         let r = if i == *selected {
             sel_rect = Rect::from_min_max(pos2(r.left() - 2.0, r.top() - 2.0), pos2(r.right() + 2.0, r.bottom() + 1.0));
             sel_rect
         } else {
             r
         };
-        p.rect_filled(r, 0.0, FACE);
+        let hot = hovered && i != *selected;
+        p.rect_filled(r, 0.0, if hot { HOVER } else { FACE });
         p.line_segment([pos2(r.left() + 0.5, r.bottom()), pos2(r.left() + 0.5, r.top() + 2.0)], Stroke::new(1.0, HIGHLIGHT));
         p.line_segment([pos2(r.left() + 2.0, r.top() + 0.5), pos2(r.right() - 2.0, r.top() + 0.5)], Stroke::new(1.0, HIGHLIGHT));
         p.line_segment([pos2(r.left() + 1.0, r.top() + 1.5), pos2(r.left() + 2.0, r.top() + 1.5)], Stroke::new(1.0, HIGHLIGHT));
         p.line_segment([pos2(r.right() - 1.5, r.top() + 2.0), pos2(r.right() - 1.5, r.bottom())], Stroke::new(1.0, SHADOW));
         p.line_segment([pos2(r.right() - 0.5, r.top() + 2.0), pos2(r.right() - 0.5, r.bottom())], Stroke::new(1.0, DARK));
         let tp = r.center() - g.size() / 2.0;
-        p.galley(tp, g.clone(), TEXT);
-        if i == *selected && ui.memory(|m| m.focused().is_none()) {
-            // no focus rect by default, matches an inactive dialog
-        }
+        p.galley(tp, g.clone(), if hot { NAVY } else { TEXT });
     }
     let line_y = start.y + h + 2.0;
     ui.allocate_rect(Rect::from_min_max(start, pos2(x + 4.0, line_y)), Sense::hover());
@@ -416,6 +470,8 @@ fn caption_button(ui: &mut Ui, r: Rect, g: Glyph, id: &str) -> bool {
     let down = resp.is_pointer_button_down_on();
     if down {
         pressed(p, r)
+    } else if resp.hovered() {
+        raised_fill(p, r, HOVER)
     } else {
         raised(p, r)
     }
@@ -483,7 +539,11 @@ pub fn text_field(ui: &mut Ui, text: &mut String, width: f32) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 21.0), Sense::hover());
     sunken(ui.painter(), rect, WINDOW);
     let inner = rect.shrink2(vec2(3.0, 2.0));
-    ui.put(inner, egui::TextEdit::singleline(text).frame(egui::Frame::NONE).margin(egui::Margin::symmetric(0, 1)))
+    let resp = ui.put(inner, egui::TextEdit::singleline(text).frame(egui::Frame::NONE).margin(egui::Margin::symmetric(0, 1)));
+    if resp.hovered() || resp.has_focus() || ui.rect_contains_pointer(rect) {
+        field_highlight(ui.painter(), rect);
+    }
+    resp
 }
 
 /// Numeric spin field.
@@ -492,16 +552,21 @@ pub fn number_field(ui: &mut Ui, value: &mut i64, min: i64, max: i64, width: f32
     sunken(ui.painter(), rect, WINDOW);
     let inner = rect.shrink2(vec2(2.0, 2.0));
     let dv = egui::DragValue::new(value).range(min..=max).speed(0.2);
-    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
-        ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
-        ui.visuals_mut().widgets.inactive.weak_bg_fill = WINDOW;
-        ui.visuals_mut().widgets.hovered.weak_bg_fill = WINDOW;
-        ui.visuals_mut().widgets.hovered.bg_stroke = Stroke::NONE;
-        ui.visuals_mut().widgets.active.weak_bg_fill = WINDOW;
-        ui.visuals_mut().widgets.active.bg_stroke = Stroke::NONE;
-        ui.add_sized(inner.size(), dv)
-    })
-    .inner
+    let resp = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::NONE;
+            ui.visuals_mut().widgets.inactive.weak_bg_fill = WINDOW;
+            ui.visuals_mut().widgets.hovered.weak_bg_fill = WINDOW;
+            ui.visuals_mut().widgets.hovered.bg_stroke = Stroke::NONE;
+            ui.visuals_mut().widgets.active.weak_bg_fill = WINDOW;
+            ui.visuals_mut().widgets.active.bg_stroke = Stroke::NONE;
+            ui.add_sized(inner.size(), dv)
+        })
+        .inner;
+    if resp.hovered() || resp.has_focus() || ui.rect_contains_pointer(rect) {
+        field_highlight(ui.painter(), rect);
+    }
+    resp
 }
 
 /// Combo box with a classic drop-down button.
@@ -509,19 +574,31 @@ pub fn combo(ui: &mut Ui, id: egui::Id, selected: &mut usize, items: &[String], 
     let mut changed = false;
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 21.0), Sense::click());
     let p = ui.painter();
+    let hovered = resp.hovered();
     sunken(p, rect, WINDOW);
+    if hovered {
+        field_highlight(p, rect);
+    }
     let btn = Rect::from_min_size(pos2(rect.right() - 18.0, rect.top() + 2.0), vec2(16.0, 17.0));
     let popup_id = id;
     let open = egui::Popup::is_id_open(ui.ctx(), popup_id);
     if open {
         pressed(p, btn)
+    } else if hovered {
+        raised_fill(p, btn, HOVER)
     } else {
         raised(p, btn)
     }
     arrow_down(p, btn.center(), DARK);
     let text = items.get(*selected).cloned().unwrap_or_default();
-    let clip = p.with_clip_rect(Rect::from_min_max(rect.min + vec2(2.0, 2.0), pos2(btn.left() - 1.0, rect.bottom() - 2.0)));
-    clip.text(pos2(rect.left() + 4.0, rect.center().y), Align2::LEFT_CENTER, text, font(), TEXT);
+    let text_area = Rect::from_min_max(rect.min + vec2(3.0, 3.0), pos2(btn.left() - 1.0, rect.bottom() - 3.0));
+    let focused = resp.has_focus() || open;
+    if focused {
+        // the selected text of a focused combo box is highlighted
+        p.rect_filled(text_area, 0.0, NAVY);
+    }
+    let clip = p.with_clip_rect(text_area);
+    clip.text(pos2(rect.left() + 4.0, rect.center().y), Align2::LEFT_CENTER, text, font(), if focused { Color32::WHITE } else { TEXT });
     egui::Popup::menu(&resp)
         .id(popup_id)
         .width(width - 2.0)
@@ -573,7 +650,11 @@ pub fn slider(ui: &mut Ui, value: &mut f64, min: f64, max: f64, width: f32) -> R
     sunken(p, track, WINDOW);
     let t = if max > min { ((*value - min) / (max - min)) as f32 } else { 0.0 };
     let x = rect.left() + 5.0 + t * (rect.width() - 10.0);
-    raised(p, Rect::from_center_size(pos2(x, rect.center().y), vec2(11.0, 20.0)));
+    let thumb = Rect::from_center_size(pos2(x, rect.center().y), vec2(11.0, 20.0));
+    raised_fill(p, thumb, if resp.hovered() || resp.dragged() { HOVER } else { FACE });
+    if resp.has_focus() {
+        focus_rect(p, rect.shrink(1.0));
+    }
     resp
 }
 

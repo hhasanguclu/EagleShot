@@ -96,7 +96,7 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `F` | Activer/désactiver le remplissage |
 | `Ctrl+Z` / `Ctrl+Y` | Annuler / Rétablir |
 | `Ctrl+C` / `Ctrl+S` | Copier |
-| `Ctrl+Shift+S` | Enregistrer sous |
+| `Ctrl+Shift+S` | Enregistrement rapide |
 | `Ctrl+U` / `Ctrl+P` | Envoyer / Épingler |
 | `Entrée` ou double-clic | Terminé (lancer les tâches après capture) |
 | Clic droit / `Échap` | Réinitialiser la sélection / Annuler |

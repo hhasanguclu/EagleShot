@@ -192,6 +192,7 @@ impl App {
         let ctx = ui.ctx().clone();
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button(mn("_File"), |ui| {
+                win98::menu_style(ui);
                 if ui.button(mn("_Open image in editor...")).clicked() {
                     self.pick_and_edit();
                 }
@@ -212,6 +213,7 @@ impl App {
                 }
             });
             ui.menu_button(mn("_Capture"), |ui| {
+                win98::menu_style(ui);
                 let delay = f("_Delayed region ({0}s)", &[&self.settings.capture_delay_seconds]).replace('_', "");
                 let items: Vec<(String, H)> = vec![
                     (mn("_Region"), H::RegionCapture),
@@ -236,6 +238,7 @@ impl App {
                 }
             });
             ui.menu_button(mn("_Tools"), |ui| {
+                win98::menu_style(ui);
                 for (l, a) in [(mn("_Text recognition (OCR)"), H::TextRecognition), (mn("Scan _QR code"), H::ScanQrCode)] {
                     if self.menu_item(ui, &l, Some(a)) {
                         self.run_action(&ctx, a);
@@ -262,6 +265,7 @@ impl App {
                 }
             });
             ui.menu_button(mn("_View"), |ui| {
+                win98::menu_style(ui);
                 if ui.button(mn("_Capture")).clicked() {
                     self.page = Page::Capture;
                 }
@@ -277,8 +281,12 @@ impl App {
                 }
             });
             ui.menu_button(mn("_Help"), |ui| {
+                win98::menu_style(ui);
                 if ui.button(mn("EagleShot on the _Web")).clicked() {
                     platform::open("https://github.com/hhasanguclu/EagleShot");
+                }
+                if ui.button(mn("Check for _updates...")).clicked() {
+                    self.check_updates(true);
                 }
                 ui.separator();
                 if ui.button(mn("_About EagleShot...")).clicked() {
@@ -335,6 +343,8 @@ impl App {
             if active {
                 p.rect_filled(r.shrink(2.0), 0.0, Color32::from_rgb(0xE3, 0xE3, 0xE3));
             }
+        } else if resp.hovered() {
+            win98::raised_fill(p, r, win98::HOVER);
         } else {
             win98::raised(p, r);
         }
@@ -522,6 +532,7 @@ impl App {
             act = Some("open");
         }
         resp.context_menu(|ui| {
+            win98::menu_style(ui);
             let exists = it.file_exists();
             let img = exists && it.is_image();
             for (label, name, en) in
@@ -796,6 +807,8 @@ impl App {
 
         // General
         let mut restart_now = false;
+        let mut check_now = false;
+        let checking = self.update_checking;
         Self::section(ui, "General", |ui| {
             let mut auto = platform::autostart::is_enabled();
             if win98::checkbox(ui, &mut auto, &t("Start EagleShot when I sign in")).changed() {
@@ -803,6 +816,14 @@ impl App {
             }
             changed |= win98::checkbox(ui, &mut s.show_main_window_on_startup, &t("Open this window on startup (otherwise start in the tray)")).changed();
             changed |= win98::checkbox(ui, &mut s.show_splash, &t("Show splash screen")).changed();
+            ui.horizontal(|ui| {
+                changed |= win98::checkbox(ui, &mut s.check_for_updates, &t("Check for updates automatically")).changed();
+                ui.add_space(8.0);
+                let label = if checking { t("Checking…") } else { t("Check now") };
+                if win98::button_ex(ui, &label, 75.0, false, !checking).clicked() {
+                    check_now = true;
+                }
+            });
             Self::row(ui, "Language", |ui| {
                 let detected = crate::i18n::detect();
                 let native = LANGUAGES.iter().find(|(c, _)| *c == detected).map(|(_, n)| *n).unwrap_or("English");
@@ -1409,6 +1430,9 @@ impl App {
         }
         if changed {
             self.save_settings();
+        }
+        if check_now {
+            self.check_updates(true);
         }
         if restart_now && platform::restart().is_ok() {
             self.quit(&ctx);

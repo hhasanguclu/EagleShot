@@ -96,7 +96,7 @@ English · Türkçe · 简体中文 · 繁體中文 · 日本語 · 한국어 ·
 | `F` | Füllung ein/aus |
 | `Ctrl+Z` / `Ctrl+Y` | Rückgängig / Wiederholen |
 | `Ctrl+C` / `Ctrl+S` | Kopieren |
-| `Ctrl+Shift+S` | Speichern unter |
+| `Ctrl+Shift+S` | Schnell speichern |
 | `Ctrl+U` / `Ctrl+P` | Hochladen / Anheften |
 | `Enter` oder Doppelklick | Fertig (Aufgaben nach der Aufnahme ausführen) |
 | Rechtsklick / `Esc` | Auswahl zurücksetzen / Abbrechen |
